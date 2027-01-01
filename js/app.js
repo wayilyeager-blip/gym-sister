@@ -1,30 +1,37 @@
-// Gym Sister — Main app logic
-import { GOALS, getExercise, getPlan, getDayOfWeek, dateKey } from './data.js';
+// Peak — Main app logic (v3)
+import { CATEGORIES, EXERCISES, GOALS, getExercise, getPlan, getDayOfWeek, dateKey } from './data.js';
 import * as DB from './db.js';
 
-// ---- State ----
 const state = {
   tab: 'today',
   goalId: 'all',
   sessions: [],
+  weights: [],
   todayDone: null,
   active: null,
   timer: null,
   toast: null,
+  libraryFilter: 'all',
+  detailId: null,
+  exerciseInfo: {},
 };
 
-const $ = (s) => document.querySelector(s);
 const root = () => document.getElementById('app');
 
-// ---- Init ----
 async function init() {
   state.goalId = await DB.getSetting('goalId', 'all');
   state.sessions = await DB.getAllSessions();
+  state.weights = await DB.getWeights();
   state.todayDone = await DB.getSessionByDate(dateKey());
+  try {
+    const mod = await import('./exercise-info.js');
+    state.exerciseInfo = mod.EXERCISE_INFO || {};
+  } catch (_) {
+    state.exerciseInfo = {};
+  }
   render();
 }
 
-// ---- Helpers ----
 function todayPlan() {
   return getPlan(state.goalId).days[getDayOfWeek() - 1];
 }
@@ -35,6 +42,12 @@ function fmtTime(sec) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
 function showToast(msg) {
   state.toast = msg;
   render();
@@ -43,13 +56,6 @@ function showToast(msg) {
   }, 2200);
 }
 
-function escHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-}
-
-// ---- Actions ----
 async function setGoal(goalId) {
   state.goalId = goalId;
   await DB.setSetting('goalId', goalId);
@@ -123,7 +129,7 @@ async function finishWorkout() {
     stopTimer();
     state.active = null;
     state.tab = 'today';
-    showToast('Workout saved ✓');
+    showToast('Workout saved');
     return;
   }
   stopTimer();
@@ -140,16 +146,56 @@ function cancelWorkout() {
   render();
 }
 
+function switchTab(tab) {
+  state.tab = tab;
+  if (tab !== 'library') state.detailId = null;
+  render();
+}
+
+function setLibraryFilter(cat) {
+  state.libraryFilter = cat;
+  render();
+}
+
+function openExercise(id) {
+  state.detailId = id;
+  render();
+}
+
+function closeExercise() {
+  state.detailId = null;
+  render();
+}
+
+async function logWeight() {
+  const input = document.getElementById('weightInput');
+  if (!input) return;
+  const val = parseFloat(input.value);
+  if (!val || val < 20 || val > 350) {
+    showToast('Enter a valid weight (20-350 kg)');
+    return;
+  }
+  await DB.saveWeight({ date: dateKey(), kg: Math.round(val * 10) / 10 });
+  state.weights = await DB.getWeights();
+  showToast('Weight logged');
+}
+
+async function removeWeight(date) {
+  await DB.deleteWeight(date);
+  state.weights = await DB.getWeights();
+  showToast('Removed');
+}
+
 async function exportBackup() {
   const data = await DB.exportData();
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `gym-backup-${dateKey()}.json`;
+  a.download = `peak-backup-${dateKey()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast('Backup exported ✓');
+  showToast('Backup exported');
 }
 
 function pickBackupFile() {
@@ -164,8 +210,9 @@ function pickBackupFile() {
       const res = await DB.importData(data);
       state.goalId = await DB.getSetting('goalId', 'all');
       state.sessions = await DB.getAllSessions();
+      state.weights = await DB.getWeights();
       state.todayDone = await DB.getSessionByDate(dateKey());
-      showToast(`Imported ${res.imported} sessions ✓`);
+      showToast(`Imported ${res.imported} sessions`);
     } catch (err) {
       alert('Import failed: ' + err.message);
     }
@@ -177,17 +224,14 @@ async function clearAll() {
   if (!confirm('Delete ALL data? This cannot be undone.')) return;
   await DB.deleteAllData();
   state.sessions = [];
+  state.weights = [];
   state.todayDone = null;
   state.goalId = 'all';
   showToast('All data cleared');
 }
 
-function switchTab(tab) {
-  state.tab = tab;
-  render();
-}
-
 // ---- Views ----
+
 function viewToday() {
   const dayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   const dayName = dayNames[getDayOfWeek() - 1];
@@ -201,15 +245,15 @@ function viewToday() {
     inner = `
       <div class="card done-card">
         <div class="done-icon">✓</div>
-        <h2>Done today</h2>
+        <div class="done-title">Workout complete</div>
         <p class="muted">${escHtml(state.todayDone.dayName)}</p>
-        <p class="big-num">${count} <span class="muted">exercises completed</span></p>
+        <p class="big-num">${count} <span class="muted">exercises</span></p>
       </div>`;
   } else if (plan.rest) {
     inner = `
       <div class="card rest-card">
-        <div class="done-icon">🌙</div>
-        <h2>Rest day</h2>
+        <div class="done-icon">☾</div>
+        <div class="done-title">Rest day</div>
         <p class="muted">Recovery is part of the program.</p>
       </div>`;
   } else {
@@ -223,8 +267,8 @@ function viewToday() {
     }).join('');
     inner = `
       <div class="card">
-        <h2>${escHtml(plan.name)}</h2>
-        <p class="muted">${plan.exercises.length} exercises · today</p>
+        <h2 class="serif">${escHtml(plan.name)}</h2>
+        <p class="muted small">${plan.exercises.length} exercises · today</p>
         <ul class="ex-list">${exs}</ul>
       </div>
       <button class="btn-primary big" data-action="start">Start Workout</button>`;
@@ -233,12 +277,11 @@ function viewToday() {
   return `
     <header class="topbar">
       <div>
-        <p class="muted small">${dayName}</p>
-        <h1>Today</h1>
+        <p class="muted small upper">${dayName} · ${escHtml(goalObj ? goalObj.name : '')}</p>
+        <h1 class="serif">Today</h1>
       </div>
-      ${streak > 0 ? `<div class="streak"><span class="streak-num">${streak}</span><span class="streak-label">day streak</span></div>` : ''}
+      ${streak > 0 ? `<div class="streak-badge"><span class="streak-num serif">${streak}</span><span class="streak-lbl">day streak</span></div>` : ''}
     </header>
-    <p class="muted small goal-line">Goal: ${escHtml(goalObj ? goalObj.name : '—')}</p>
     ${inner}`;
 }
 
@@ -265,17 +308,17 @@ function viewWorkout() {
   const timerBar = state.timer ? `
     <div class="timer-bar">
       <span class="timer-label">Rest</span>
-      <span class="timer-time">${fmtTime(state.timer.remaining)}</span>
+      <span class="timer-time serif">${fmtTime(state.timer.remaining)}</span>
       <button class="btn-ghost small" data-action="skip-timer">Skip</button>
     </div>` : '';
 
   return `
     <header class="topbar">
       <div>
-        <p class="muted small">${escHtml(state.active.dayName)}</p>
-        <h1>Workout</h1>
+        <p class="muted small upper">${escHtml(state.active.dayName)}</p>
+        <h1 class="serif">Workout</h1>
       </div>
-      <div class="progress"><span class="big-num">${done}</span><span class="muted">/${total}</span></div>
+      <div class="progress"><span class="big-num serif">${done}</span><span class="muted">/${total}</span></div>
     </header>
     ${timerBar}
     <ul class="wk-list">${items}</ul>
@@ -285,26 +328,157 @@ function viewWorkout() {
     </div>`;
 }
 
-function viewHistory() {
-  if (!state.sessions.length) {
-    return `
-      <header class="topbar"><h1>History</h1></header>
-      <div class="card empty">
-        <p class="muted">No workouts yet.</p>
-        <p class="muted small">Complete today's plan to see it here.</p>
-      </div>`;
-  }
-  const rows = state.sessions.map(s => `
+function weekCount() {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - 6 * 86400000);
+  const cutoffKey = dateKey(cutoff);
+  return state.sessions.filter(s => s.date >= cutoffKey).length;
+}
+
+function weightChartSvg() {
+  const list = state.weights.slice(-14);
+  if (list.length < 2) return '';
+  const w = 280, h = 80, pad = 8;
+  const kgs = list.map(x => x.kg);
+  const min = Math.min(...kgs), max = Math.max(...kgs);
+  const range = (max - min) || 1;
+  const pts = list.map((x, i) => {
+    const px = pad + (i / (list.length - 1)) * (w - pad * 2);
+    const py = h - pad - ((x.kg - min) / range) * (h - pad * 2);
+    return `${px.toFixed(1)},${py.toFixed(1)}`;
+  }).join(' ');
+  return `<svg class="weight-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <polyline fill="none" stroke="#d4af6a" stroke-width="2" points="${pts}"/>
+  </svg>`;
+}
+
+function viewProgress() {
+  const streak = DB.computeStreak(state.sessions);
+  const total = state.sessions.length;
+  const week = weekCount();
+  const latest = state.weights.length ? state.weights[state.weights.length - 1] : null;
+  const wRows = state.weights.slice(-5).reverse().map(w => `
+    <li class="weight-row">
+      <span class="muted small">${escHtml(w.date)}</span>
+      <span class="weight-val serif">${w.kg} <span class="muted">kg</span></span>
+      <button class="btn-ghost small" data-action="del-weight" data-date="${escHtml(w.date)}">×</button>
+    </li>`).join('');
+
+  const recent = state.sessions.slice(0, 5).map(s => `
     <li class="hist-item">
       <div>
         <div class="hist-date">${escHtml(s.date)}</div>
         <div class="hist-name">${escHtml(s.dayName || 'Workout')}</div>
       </div>
-      <div class="hist-count">${s.exercises ? s.exercises.length : 0}<span class="muted"> ex</span></div>
+      <div class="hist-count serif">${s.exercises ? s.exercises.length : 0}<span class="muted"> ex</span></div>
     </li>`).join('');
+
   return `
-    <header class="topbar"><h1>History</h1></header>
-    <ul class="hist-list">${rows}</ul>`;
+    <header class="topbar">
+      <div>
+        <p class="muted small upper">Overview</p>
+        <h1 class="serif">Progress</h1>
+      </div>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-val serif">${total}</div>
+        <div class="stat-lbl">Total</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val serif">${streak}</div>
+        <div class="stat-lbl">Streak</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-val serif">${week}</div>
+        <div class="stat-lbl">This week</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Weight</h3>
+      <div class="weight-box">
+        <input id="weightInput" class="input" type="number" step="0.1" min="20" max="350" placeholder="e.g. 62.5" inputmode="decimal">
+        <button class="btn-primary" data-action="log-weight">Log</button>
+      </div>
+      ${latest ? `<p class="muted small">Latest: <strong class="gold-text">${latest.kg} kg</strong> · ${escHtml(latest.date)}</p>` : '<p class="muted small">No weight logged yet.</p>'}
+      ${weightChartSvg()}
+      ${wRows ? `<ul class="weight-list">${wRows}</ul>` : ''}
+    </div>
+
+    <div class="card">
+      <h3>Recent Workouts</h3>
+      ${recent ? `<ul class="hist-list">${recent}</ul>` : '<p class="muted small">No workouts yet.</p>'}
+    </div>`;
+}
+
+function viewLibrary() {
+  const cats = [{ id: 'all', name: 'All' }, ...CATEGORIES];
+  const chips = cats.map(c => `
+    <button class="chip ${state.libraryFilter === c.id ? 'active' : ''}" data-action="lib-filter" data-cat="${c.id}">${escHtml(c.name)}</button>`).join('');
+
+  const list = state.libraryFilter === 'all'
+    ? EXERCISES
+    : EXERCISES.filter(e => e.category === state.libraryFilter);
+
+  const cards = list.map(e => {
+    const catName = (CATEGORIES.find(c => c.id === e.category) || {}).name || e.category;
+    const info = state.exerciseInfo[e.id];
+    return `
+      <button class="lib-card" data-action="open-ex" data-id="${e.id}">
+        <div class="lib-card-top">
+          <span class="lib-cat">${escHtml(catName)}</span>
+          ${info ? '<span class="lib-dot"></span>' : ''}
+        </div>
+        <div class="lib-name">${escHtml(e.name)}</div>
+        <div class="lib-meta">${e.sets} × ${escHtml(e.reps)}${e.equipment && e.equipment !== 'none' ? ` · ${escHtml(e.equipment)}` : ''}</div>
+      </button>`;
+  }).join('');
+
+  return `
+    <header class="topbar">
+      <div>
+        <p class="muted small upper">${EXERCISES.length} exercises</p>
+        <h1 class="serif">Library</h1>
+      </div>
+    </header>
+    <div class="lib-filters">${chips}</div>
+    <div class="lib-grid">${cards}</div>`;
+}
+
+function viewExerciseDetail() {
+  const e = getExercise(state.detailId);
+  if (!e) return '';
+  const info = state.exerciseInfo[e.id];
+  const catName = (CATEGORIES.find(c => c.id === e.category) || {}).name || e.category;
+  const equip = e.equipment === 'none' ? 'Bodyweight' : e.equipment;
+
+  const infoBlock = info ? `
+    ${info.m ? `<div class="detail-section"><h3>Muscles</h3><p class="gold-text">${escHtml(info.m)}</p></div>` : ''}
+    ${info.d ? `<div class="detail-section"><h3>About</h3><p>${escHtml(info.d)}</p></div>` : ''}
+    ${info.h && info.h.length ? `<div class="detail-section"><h3>How to</h3><ol class="detail-list">${info.h.map(step => `<li>${escHtml(step)}</li>`).join('')}</ol></div>` : ''}
+    ${info.t && info.t.length ? `<div class="detail-section"><h3>Tips</h3><ul class="detail-list">${info.t.map(tip => `<li>${escHtml(tip)}</li>`).join('')}</ul></div>` : ''}
+  ` : `
+    ${e.note ? `<div class="detail-section"><h3>Note</h3><p>${escHtml(e.note)}</p></div>` : ''}
+    <p class="muted small">Detailed guide coming soon.</p>
+  `;
+
+  return `
+    <div class="detail-overlay" data-action="close-ex">
+      <div class="detail-sheet" onclick="event.stopPropagation()">
+        <button class="detail-close" data-action="close-ex" aria-label="Close">×</button>
+        <p class="muted small upper">${escHtml(catName)}</p>
+        <h1 class="serif detail-title">${escHtml(e.name)}</h1>
+        <div class="detail-stats">
+          <span><strong>${e.sets}</strong> sets</span>
+          <span><strong>${escHtml(e.reps)}</strong></span>
+          ${e.rest ? `<span><strong>${e.rest}s</strong> rest</span>` : ''}
+          <span>${escHtml(equip)}</span>
+        </div>
+        ${infoBlock}
+      </div>
+    </div>`;
 }
 
 function viewSettings() {
@@ -315,7 +489,7 @@ function viewSettings() {
     </button>`).join('');
 
   return `
-    <header class="topbar"><h1>Settings</h1></header>
+    <header class="topbar"><h1 class="serif">Settings</h1></header>
 
     <div class="card">
       <h3>Workout Goal</h3>
@@ -338,15 +512,16 @@ function viewSettings() {
       <button class="btn-danger" data-action="clear">Clear all data</button>
     </div>
 
-    <p class="muted small center">Gym Sister v1.0 · offline ready</p>`;
+    <p class="muted small center">Peak v1.0 · offline ready</p>`;
 }
 
 function viewTabBar() {
   if (state.tab === 'workout') return '';
   const tabs = [
-    { id: 'today',    label: 'Today',    icon: '🏠' },
-    { id: 'history',  label: 'History',  icon: '📅' },
-    { id: 'settings', label: 'Settings', icon: '⚙️' },
+    { id: 'today',    label: 'Today',    icon: '▲' },
+    { id: 'progress', label: 'Progress', icon: '◈' },
+    { id: 'library',  label: 'Library',  icon: '◇' },
+    { id: 'settings', label: 'Settings', icon: '○' },
   ];
   return `<nav class="tabbar">${tabs.map(t => `
     <button class="tab ${t.id === state.tab ? 'active' : ''}" data-action="tab" data-tab="${t.id}">
@@ -355,20 +530,21 @@ function viewTabBar() {
     </button>`).join('')}</nav>`;
 }
 
-// ---- Main render ----
 function render() {
   const el = root();
   if (!el) return;
   let body = '';
   if (state.tab === 'today')         body = viewToday();
   else if (state.tab === 'workout')  body = viewWorkout();
-  else if (state.tab === 'history')  body = viewHistory();
+  else if (state.tab === 'progress') body = viewProgress();
+  else if (state.tab === 'library')  body = viewLibrary();
   else if (state.tab === 'settings') body = viewSettings();
-  el.innerHTML = `<div class="screen">${body}</div>${viewTabBar()}` +
+
+  const detail = state.detailId ? viewExerciseDetail() : '';
+  el.innerHTML = `<div class="screen">${body}</div>${viewTabBar()}${detail}` +
     (state.toast ? `<div class="toast">${escHtml(state.toast)}</div>` : '');
 }
 
-// ---- Event delegation ----
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-action]');
   if (!btn) return;
@@ -383,9 +559,13 @@ document.addEventListener('click', (e) => {
   else if (action === 'import') pickBackupFile();
   else if (action === 'clear')  clearAll();
   else if (action === 'skip-timer') { stopTimer(); render(); }
+  else if (action === 'lib-filter') setLibraryFilter(btn.dataset.cat);
+  else if (action === 'open-ex') openExercise(btn.dataset.id);
+  else if (action === 'close-ex') closeExercise();
+  else if (action === 'log-weight') logWeight();
+  else if (action === 'del-weight') removeWeight(btn.dataset.date);
 });
 
-// ---- Boot ----
 init().catch((err) => {
   console.error(err);
   const el = root();

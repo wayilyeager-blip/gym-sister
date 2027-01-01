@@ -4,8 +4,8 @@ def chunk(t, d):
     return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t+d) & 0xffffffff)
 
 def make_png(w, h):
-    pixels = bytearray([15, 17, 21] * (w * h))
-    accent = bytes([244, 162, 97])
+    pixels = bytearray([10, 10, 12] * (w * h))
+    accent = bytes([212, 175, 106])
     def put(y1, y2, x1, x2):
         for y in range(y1, y2):
             for x in range(x1, x2):

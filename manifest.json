@@ -1,13 +1,13 @@
 {
-  "name": "Gym Sister",
-  "short_name": "Gym",
-  "description": "Personal workout tracker",
+  "name": "Peak",
+  "short_name": "Peak",
+  "description": "Your personal workout companion",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f1115",
-  "theme_color": "#0f1115",
+  "background_color": "#0a0a0c",
+  "theme_color": "#0a0a0c",
   "lang": "en",
   "dir": "ltr",
   "icons": [

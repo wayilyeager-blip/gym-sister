@@ -1,4 +1,4 @@
-const CACHE = 'gym-v2';
+const CACHE = 'peak-v3';
 const ASSETS = [
   './',
   './index.html',

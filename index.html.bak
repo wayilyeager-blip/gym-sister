@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym">
+<meta name="theme-color" content="#0f1115">
+<title>Gym Sister</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<style>
+:root {
+  --bg: #0f1115; --card: #181b22; --card-2: #1f232c;
+  --fg: #e6e6e6; --fg-2: #b8bcc4; --muted: #8a8f98;
+  --accent: #f4a261; --accent-2: #e08a44;
+  --ok: #7dd3a0; --err: #ef4444; --border: #2a2f3a;
+  --radius: 14px; --pad: 16px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--fg); min-height: 100dvh;
+  font-size: 16px; line-height: 1.4;
+}
+#app {
+  min-height: 100dvh; display: flex; flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.screen {
+  flex: 1; padding: var(--pad);
+  padding-left: max(var(--pad), env(safe-area-inset-left));
+  padding-right: max(var(--pad), env(safe-area-inset-right));
+  max-width: 720px; width: 100%; margin: 0 auto;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-top: 8px; }
+.topbar h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.center { text-align: center; }
+.big-num { font-size: 28px; font-weight: 700; color: var(--accent); }
+
+.streak {
+  display: flex; flex-direction: column; align-items: flex-end;
+  background: var(--card); padding: 8px 12px; border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.streak-num { font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1; }
+.streak-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.goal-line { margin-top: -6px; }
+
+.card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.card h2 { font-size: 20px; }
+.card h3 { font-size: 12px; color: var(--fg-2); text-transform: uppercase; letter-spacing: 0.05em; }
+
+.done-card, .rest-card { align-items: center; text-align: center; padding: 28px 16px; }
+.done-icon { font-size: 48px; margin-bottom: 8px; }
+.done-card .done-icon { color: var(--ok); }
+.ex-list { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ex-list li { display: flex; justify-content: space-between; padding: 10px 12px; background: var(--card-2); border-radius: 10px; font-size: 15px; }
+.ex-name { font-weight: 500; }
+.ex-meta { color: var(--muted); font-size: 13px; }
+
+.progress { display: flex; align-items: baseline; gap: 2px; }
+.wk-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.wk-item {
+  display: flex; gap: 12px; align-items: flex-start;
+  background: var(--card); padding: 12px; border-radius: 12px;
+  border: 1px solid var(--border); transition: opacity 0.15s;
+}
+.wk-item.done { opacity: 0.5; }
+.wk-item.done .wk-name { text-decoration: line-through; }
+.check {
+  flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px;
+  background: transparent; border: 2px solid var(--border);
+  color: var(--accent); font-size: 18px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 32px; transition: all 0.15s;
+}
+.check.on { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.wk-body { flex: 1; min-width: 0; }
+.wk-name { font-size: 16px; font-weight: 600; }
+.wk-meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.wk-note { font-size: 12px; color: var(--fg-2); margin-top: 4px; font-style: italic; }
+.wk-actions { display: flex; gap: 10px; margin-top: auto; padding-top: 8px; }
+
+.timer-bar {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--accent); color: var(--bg);
+  padding: 12px 16px; border-radius: 12px; font-weight: 600;
+}
+.timer-label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; }
+.timer-time { font-size: 24px; font-weight: 700; flex: 1; font-variant-numeric: tabular-nums; }
+
+button { font-family: inherit; font-size: 16px; cursor: pointer; border: none; }
+.btn-primary {
+  background: var(--accent); color: var(--bg);
+  padding: 14px 20px; border-radius: 12px; font-weight: 600;
+  min-height: 48px; transition: background 0.15s, transform 0.1s;
+}
+.btn-primary:active { transform: scale(0.98); background: var(--accent-2); }
+.btn-primary.big { width: 100%; margin-top: auto; }
+.btn-secondary {
+  background: var(--card-2); color: var(--fg);
+  padding: 12px 16px; border-radius: 10px; font-weight: 500;
+  min-height: 44px; flex: 1;
+}
+.btn-ghost {
+  background: transparent; color: var(--fg-2);
+  padding: 12px 16px; border-radius: 10px;
+  min-height: 44px; font-weight: 500;
+}
+.btn-ghost.small { min-height: 32px; padding: 4px 12px; font-size: 14px; background: rgba(15,17,21,0.15); color: var(--bg); }
+.btn-danger {
+  background: transparent; color: var(--err);
+  padding: 12px 16px; border-radius: 10px; min-height: 44px;
+  font-weight: 500; border: 1px solid var(--err);
+}
+.btn-row { display: flex; gap: 10px; }
+
+.hist-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.hist-item {
+  display: flex; justify-content: space-between; align-items: center;
+  background: var(--card); padding: 14px 16px; border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.hist-date { font-size: 13px; color: var(--muted); }
+.hist-name { font-size: 15px; font-weight: 500; margin-top: 2px; }
+.hist-count { font-size: 16px; font-weight: 600; color: var(--accent); }
+.hist-count .muted { color: var(--muted); font-weight: 400; font-size: 13px; }
+
+.goal-list { display: flex; flex-direction: column; gap: 8px; }
+.goal-card {
+  display: flex; justify-content: space-between; align-items: center;
+  background: var(--card-2); color: var(--fg);
+  padding: 14px 16px; border-radius: 10px;
+  border: 2px solid transparent; text-align: left;
+  min-height: 48px; transition: all 0.15s;
+}
+.goal-card.selected { border-color: var(--accent); background: rgba(244,162,97,0.1); }
+.goal-name { font-weight: 500; }
+.goal-check { color: var(--accent); font-weight: 700; font-size: 18px; }
+
+.tabbar {
+  display: flex; background: var(--card);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+  max-width: 720px; width: 100%; margin: 0 auto;
+}
+.tab {
+  flex: 1; background: transparent; color: var(--muted);
+  padding: 10px 8px; display: flex; flex-direction: column;
+  align-items: center; gap: 2px; min-height: 56px;
+  transition: color 0.15s;
+}
+.tab.active { color: var(--accent); }
+.tab-icon { font-size: 22px; line-height: 1; }
+.tab-label { font-size: 11px; font-weight: 500; }
+
+.toast {
+  position: fixed; bottom: calc(80px + env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%);
+  background: var(--fg); color: var(--bg);
+  padding: 10px 18px; border-radius: 24px;
+  font-size: 14px; font-weight: 500;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  z-index: 100; animation: slideUp 0.2s ease-out;
+}
+@keyframes slideUp {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.boot { min-height: 100dvh; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="app"><div class="boot">Loading…</div></div>
+<script type="module">
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('SW failed', e));
+}
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => {});
+}
+</script>
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>

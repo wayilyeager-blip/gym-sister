@@ -1,8 +1,8 @@
-// Gym Sister — IndexedDB persistence layer
+// Gym Sister — IndexedDB persistence layer (v2)
 import { dateKey } from './data.js';
 
 const DB_NAME = 'gym-sister';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 function openDB() {
   return new Promise((resolve, reject) => {
@@ -15,6 +15,9 @@ function openDB() {
       }
       if (!d.objectStoreNames.contains('settings')) {
         d.createObjectStore('settings', { keyPath: 'key' });
+      }
+      if (!d.objectStoreNames.contains('weights')) {
+        d.createObjectStore('weights', { keyPath: 'date' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -82,12 +85,43 @@ export async function getSessionByDate(date) {
   });
 }
 
+export async function saveWeight(entry) {
+  const s = await store('weights', 'readwrite');
+  return new Promise((resolve, reject) => {
+    const r = s.put(entry);
+    r.onsuccess = () => resolve(entry);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+export async function getWeights() {
+  const s = await store('weights', 'readonly');
+  return new Promise((resolve, reject) => {
+    const r = s.getAll();
+    r.onsuccess = () => {
+      const list = (r.result || []).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      resolve(list);
+    };
+    r.onerror = () => reject(r.error);
+  });
+}
+
+export async function deleteWeight(date) {
+  const s = await store('weights', 'readwrite');
+  return new Promise((resolve, reject) => {
+    const r = s.delete(date);
+    r.onsuccess = () => resolve();
+    r.onerror = () => reject(r.error);
+  });
+}
+
 export async function deleteAllData() {
   const d = await db();
   return new Promise((resolve, reject) => {
-    const t = d.transaction(['sessions', 'settings'], 'readwrite');
+    const t = d.transaction(['sessions', 'settings', 'weights'], 'readwrite');
     t.objectStore('sessions').clear();
     t.objectStore('settings').clear();
+    t.objectStore('weights').clear();
     t.oncomplete = () => resolve();
     t.onerror = () => reject(t.error);
   });
@@ -95,13 +129,15 @@ export async function deleteAllData() {
 
 export async function exportData() {
   const sessions = await getAllSessions();
+  const weights = await getWeights();
   const goalId = await getSetting('goalId', 'all');
   return {
     app: 'gym-sister',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     settings: { goalId },
     sessions,
+    weights,
   };
 }
 
@@ -113,14 +149,21 @@ export async function importData(data) {
   if (data.settings && data.settings.goalId) {
     await setSetting('goalId', data.settings.goalId);
   }
-  const list = Array.isArray(data.sessions) ? data.sessions : [];
-  const s = await store('sessions', 'readwrite');
-  await Promise.all(list.map(rec => new Promise((resolve, reject) => {
-    const r = s.put(rec);
+  const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+  const sSess = await store('sessions', 'readwrite');
+  await Promise.all(sessions.map(rec => new Promise((resolve, reject) => {
+    const r = sSess.put(rec);
     r.onsuccess = () => resolve();
     r.onerror = () => reject(r.error);
   })));
-  return { imported: list.length };
+  const weights = Array.isArray(data.weights) ? data.weights : [];
+  const sW = await store('weights', 'readwrite');
+  await Promise.all(weights.map(rec => new Promise((resolve, reject) => {
+    const r = sW.put(rec);
+    r.onsuccess = () => resolve();
+    r.onerror = () => reject(r.error);
+  })));
+  return { imported: sessions.length, weights: weights.length };
 }
 
 export function computeStreak(sessions) {
