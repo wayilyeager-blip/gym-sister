@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym">
+<meta name="theme-color" content="#0f1115">
+<title>Gym Sister</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<style>
+  :root { --bg:#0f1115; --fg:#e6e6e6; --accent:#f4a261; --muted:#8a8f98; --ok:#7dd3a0; --err:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body {
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background:var(--bg); color:var(--fg);
+    min-height:100dvh;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:1rem;
+    padding:max(2rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+  }
+  h1 { font-size:2rem; color:var(--accent); }
+  .status { font-size:0.95rem; color:var(--muted); text-align:center; max-width:22rem; }
+  .status.ok { color:var(--ok); }
+  .status.err { color:var(--err); }
+  button {
+    background:var(--accent); color:#0f1115; border:none;
+    padding:0.9rem 1.5rem; border-radius:0.75rem;
+    font-size:16px; font-weight:600; min-height:44px; cursor:pointer;
+  }
+  button:active { transform:scale(0.97); }
+</style>
+</head>
+<body>
+  <h1>Gym Sister</h1>
+  <div class="status" id="swStatus">Service Worker: checking…</div>
+  <div class="status" id="storeStatus">Storage: checking…</div>
+  <button id="testBtn" type="button">Test IndexedDB</button>
+  <div class="status" id="testResult"></div>
+
+<script type="module">
+const swStatus = document.getElementById('swStatus');
+const storeStatus = document.getElementById('storeStatus');
+const testResult = document.getElementById('testResult');
+
+// 1. Service Worker
+if ('serviceWorker' in navigator) {
+  try {
+    await navigator.serviceWorker.register('./sw.js');
+    swStatus.textContent = 'Service Worker: registered ✓';
+    swStatus.classList.add('ok');
+  } catch (e) {
+    swStatus.textContent = 'Service Worker: FAILED — ' + e.message;
+    swStatus.classList.add('err');
+  }
+} else {
+  swStatus.textContent = 'Service Worker: not supported';
+  swStatus.classList.add('err');
+}
+
+// 2. Persistent storage
+if (navigator.storage && navigator.storage.persist) {
+  try {
+    const granted = await navigator.storage.persist();
+    storeStatus.textContent = 'Persistent storage: ' + (granted ? 'granted ✓' : 'not granted (OK after install)');
+    storeStatus.classList.add(granted ? 'ok' : 'err');
+  } catch (e) {
+    storeStatus.textContent = 'Persistent storage: error — ' + e.message;
+    storeStatus.classList.add('err');
+  }
+} else {
+  storeStatus.textContent = 'Persistent storage: API unavailable';
+}
+
+// 3. IndexedDB round-trip
+document.getElementById('testBtn').addEventListener('click', async () => {
+  try {
+    const db = await new Promise((res, rej) => {
+      const r = indexedDB.open('gym-test', 1);
+      r.onupgradeneeded = () => {
+        if (!r.result.objectStoreNames.contains('t')) r.result.createObjectStore('t', { keyPath:'id' });
+      };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    await new Promise((res, rej) => {
+      const tx = db.transaction('t', 'readwrite');
+      tx.objectStore('t').put({ id:1, when: Date.now() });
+      tx.oncomplete = res;
+      tx.onerror = () => rej(tx.error);
+    });
+    const val = await new Promise((res, rej) => {
+      const tx = db.transaction('t', 'readonly');
+      const req = tx.objectStore('t').get(1);
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    });
+    testResult.textContent = 'IndexedDB: OK — ' + JSON.stringify(val);
+    testResult.classList.add('ok');
+  } catch (e) {
+    testResult.textContent = 'IndexedDB: FAILED — ' + e.message;
+    testResult.classList.add('err');
+  }
+});
+</script>
+</body>
+</html>
